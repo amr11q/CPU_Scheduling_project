@@ -1,119 +1,171 @@
+
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SRTFModule
 {
-
-public class SrtfProcess
-{
-    public string Pid;
-    public int ArrivalTime;
-    public int BurstTime;
-    public int RemainingTime;
-    public int CompletionTime;
-    public int TurnaroundTime;
-    public int WaitingTime;
-
-    public SrtfProcess(string pid, int at, int bt)
+    
+    public class SrtfProcess
     {
-        Pid = pid;
-        ArrivalTime = at;
-        BurstTime = bt;
-        RemainingTime = bt; 
-    }
-}
+        public string Pid;
+        public int ArrivalTime;
+        public int BurstTime;
+        public int RemainingTime;
+        public int CompletionTime;
+        public int TurnaroundTime;
+        public int WaitingTime;
 
-public class SrtfScheduler
-{
-    public static void Run(List<SrtfProcess> processes)
-    {
-        int time = 0;
-        int completed = 0;
-        int n = processes.Count;
-
-        string currentLabel = "";
-        int segmentStart = 0;
-        List<string> ganttChart = new List<string>();
-
-        while (completed < n)
+        public SrtfProcess(string pid, int at, int bt)
         {
-           
-            SrtfProcess? shortest = null;
+            Pid = pid;
+            ArrivalTime = at;
+            BurstTime = bt;
+            RemainingTime = bt;
+        }
+    }
 
-            foreach (SrtfProcess p in processes)
+   
+    public class SrtfGanttSegment
+    {
+        public string Pid;
+        public int Start;
+        public int End;
+
+        public SrtfGanttSegment(string pid, int start, int end)
+        {
+            Pid = pid;
+            Start = start;
+            End = end;
+        }
+    }
+
+    
+    public class SrtfResult
+    {
+        public List<SrtfGanttSegment> Gantt = new List<SrtfGanttSegment>();
+
+        public double AverageTAT;
+        public double AverageWT;
+        public double CpuUtilization;
+    }
+
+    public class SrtfScheduler
+    {
+        public static SrtfResult Run(List<SrtfProcess> processes)
+        {
+            if (processes == null || processes.Count == 0)
+                throw new ArgumentException("Enter at least one process.");
+
+            SrtfResult result = new SrtfResult();
+
+            int time = processes.Min(p => p.ArrivalTime);
+            int completed = 0;
+            int n = processes.Count;
+
+            string currentLabel = "";
+            int segmentStart = time;
+
+            while (completed < n)
             {
-                if (p.RemainingTime > 0 && p.ArrivalTime <= time)
+                SrtfProcess shortest = null;
+
+               
+                foreach (SrtfProcess p in processes)
                 {
-                    if (shortest == null || p.RemainingTime < shortest.RemainingTime)
+                    if (p.RemainingTime > 0 && p.ArrivalTime <= time)
                     {
-                        shortest = p;
+                        if (shortest == null ||
+                            p.RemainingTime < shortest.RemainingTime)
+                        {
+                            shortest = p;
+                        }
+                    }
+                }
+
+                
+                if (shortest == null)
+                {
+                    if (currentLabel != "Idle")
+                    {
+                        if (currentLabel != "")
+                        {
+                            result.Gantt.Add(
+                                new SrtfGanttSegment(
+                                    currentLabel, segmentStart, time));
+                        }
+
+                        currentLabel = "Idle";
+                        segmentStart = time;
+                    }
+
+                    time++;
+                }
+                else
+                {
+                    
+                    if (currentLabel != shortest.Pid)
+                    {
+                        if (currentLabel != "")
+                        {
+                            result.Gantt.Add(
+                                new SrtfGanttSegment(
+                                    currentLabel, segmentStart, time));
+                        }
+
+                        currentLabel = shortest.Pid;
+                        segmentStart = time;
+                    }
+
+                    
+                    shortest.RemainingTime--;
+                    time++;
+
+                    
+                    if (shortest.RemainingTime == 0)
+                    {
+                        shortest.CompletionTime = time;
+                        completed++;
                     }
                 }
             }
 
-         
-            if (shortest == null)
+            
+            if (currentLabel != "")
             {
-                if (currentLabel != "Idle")
-                {
-                    if (currentLabel != "")
-                        ganttChart.Add($"{currentLabel} ({segmentStart}-{time})");
-
-                    currentLabel = "Idle";
-                    segmentStart = time;
-                }
-                time++;
+                result.Gantt.Add(
+                    new SrtfGanttSegment(
+                        currentLabel, segmentStart, time));
             }
-            else
+
+            
+            double sumTat = 0;
+            double sumWt = 0;
+
+            foreach (SrtfProcess p in processes)
             {
-               
-                if (currentLabel != shortest.Pid)
-                {
-                    if (currentLabel != "")
-                        ganttChart.Add($"{currentLabel} ({segmentStart}-{time})");
+                p.TurnaroundTime =
+                    p.CompletionTime - p.ArrivalTime;
 
-                    currentLabel = shortest.Pid;
-                    segmentStart = time;
-                }
+                p.WaitingTime =
+                    p.TurnaroundTime - p.BurstTime;
 
-                
-                shortest.RemainingTime--;
-                time++;
-
-                
-                if (shortest.RemainingTime == 0)
-                {
-                    shortest.CompletionTime = time;
-                    completed++;
-                }
+                sumTat += p.TurnaroundTime;
+                sumWt += p.WaitingTime;
             }
+
+            result.AverageTAT = sumTat / n;
+            result.AverageWT = sumWt / n;
+
+            int busy = processes.Sum(p => p.BurstTime);
+            int startTime = processes.Min(p => p.ArrivalTime);
+
+            result.CpuUtilization =
+                time > startTime
+                ? busy * 100.0 / (time - startTime)
+                : 0;
+
+            return result;
         }
-
-        
-        if (currentLabel != "")
-            ganttChart.Add($"{currentLabel} ({segmentStart}-{time})");
-
-      
-        double sumTat = 0;
-        double sumWt = 0;
-
-        Console.WriteLine("=== 3. SRTF - Preemptive ===");
-        Console.WriteLine("Gantt Chart: " + string.Join(" | ", ganttChart));
-        Console.WriteLine("\nPID\tAT\tBT\tCT\tTAT\tWT");
-
-        foreach (SrtfProcess p in processes)
-        {
-            p.TurnaroundTime = p.CompletionTime - p.ArrivalTime;
-            p.WaitingTime = p.TurnaroundTime - p.BurstTime;
-
-            sumTat += p.TurnaroundTime;
-            sumWt += p.WaitingTime;
-
-            Console.WriteLine($"{p.Pid}\t{p.ArrivalTime}\t{p.BurstTime}\t{p.CompletionTime}\t{p.TurnaroundTime}\t{p.WaitingTime}");
-        }
-
-        Console.WriteLine($"\nAverage TAT = {sumTat / n:F2}");
-        Console.WriteLine($"Average WT  = {sumWt / n:F2}");
     }
-}
 }
