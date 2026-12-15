@@ -72,7 +72,7 @@ internal class Program
     {
         var input = ids.Select((id, i) => new OSScheduler.Process(id, at[i], bt[i])).ToList();
         var r = SJFScheduler.Run(input);
-        Console.WriteLine("Gantt Chart: " + r.GanttAsText());
+        PrintGantt(r.Gantt.Select(g => (g.Pid, g.Start, g.End)));
         PrintRows(r.Processes.Select(p => { var x = input.First(q => q.Pid == p.Pid); return (p.Pid, x.ArrivalTime, x.BurstTime, p.CompletionTime, p.TurnaroundTime, p.WaitingTime); }));
         int start = input.Min(p => p.ArrivalTime);
         int end = r.Gantt.Count == 0 ? start : r.Gantt.Max(g => g.End);
@@ -80,15 +80,20 @@ internal class Program
         PrintAverages(r.AverageTat, r.AverageWt, end > start ? busy * 100.0 / (end - start) : 0);
     }
 
+
     private static void RunSRTF(List<string> ids, List<int> at, List<int> bt)
     {
         var input = ids.Select((id, i) => new SrtfProcess(id, at[i], bt[i])).ToList();
-        SrtfScheduler.Run(input); 
-        int first = at.Min();
-        int last = input.Max(p => p.CompletionTime);
-        int busy = bt.Sum();
-        Console.WriteLine($"CPU Utilization: {(last > first ? busy * 100.0 / (last - first) : 0):F2}%");
+
+        var r = SrtfScheduler.Run(input);
+
+        PrintGantt(r.Gantt.Select(g => (g.Pid, g.Start, g.End)));
+
+        PrintRows(input.Select(p => (p.Pid, p.ArrivalTime, p.BurstTime,p.CompletionTime, p.TurnaroundTime,p.WaitingTime)));
+
+        PrintAverages( r.AverageTAT,r.AverageWT,r.CpuUtilization);
     }
+
 
     private static void RunPriority(List<string> ids, List<int> at, List<int> bt, List<int> pr)
     {
