@@ -9,7 +9,7 @@ namespace OSScheduler
 {
     public static class Settings
     {
-        public const bool StartFromZero = false;
+       public const bool StartFromZero = true;
     }
 
     
@@ -108,9 +108,8 @@ namespace OSScheduler
             
             List<Process> remaining = new List<Process>(input);
 
-            int time = Settings.StartFromZero
-                ? 0
-                : input.Min(p => p.ArrivalTime);
+            int time = 0;
+           
 
             while (remaining.Count > 0)
             {
